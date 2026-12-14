@@ -9,11 +9,14 @@ export function buildPrompt(boards = {}) {
   else pages.push(`10th ${b10 === 'ICSE' ? 'ICSE' : '(SSLC)'} pass certificate`, `10th ${b10 === 'ICSE' ? 'ICSE' : ''} marksheet`.replace('  ', ' '));
   if (b12 === 'ICSE') pages.push('12th ISC pass certificate', '12th ISC marksheet');
   else pages.push(`12th ${b12 === 'CBSE' ? 'CBSE' : '(Higher Secondary)'} certificate cum mark statement (one sheet)`);
+  const nios = boards.nios || {}, niosSubs = [nios.phy && 'Physics', nios.maths && 'Maths'].filter(Boolean);
+  if (niosSubs.length) pages.push('NIOS (National Institute of Open Schooling) marksheet cum certificate');
   pages.push('Aadhaar card (front and back)');
   const notes = [];
   if (b10 !== 'KERALA') notes.push(`10th (${b10}): "total_obtained" = the sum of the marks of EVERY subject that has marks (additional subjects included, grade-only subjects left out); "total_maximum" = 100 × the number of those subjects.`);
   if (b12 === 'KERALA') notes.push('12th (Kerala): subject marks are the subject TOTAL column (all parts added, usually out of 200). "total_obtained" / "total_maximum" are the grand totals printed (e.g. 792 / 1200).');
   else notes.push(`12th (${b12}): fill "twelfth_certificate" from the 12th pages. Subject marks are each subject's total (out of 100). "total_obtained" = the sum of the marks of EVERY subject that has marks (grade-only subjects left out); "total_maximum" = 100 × the number of those subjects.`);
+  if (niosSubs.length) notes.push(`${niosSubs.join(' and ')} was passed at NIOS, not at school: on the 12th school sheet that subject may be missing (use null). Fill "nios" from the NIOS page: each subject's TOTAL marks (theory + practical) and its maximum (usually 100).`);
   if (b10 === 'KERALA') notes.push('10th (Kerala): "total_obtained" / "total_maximum" are the grand totals printed on the marksheet (e.g. 395 / 650).');
   return `You are reading Indian school documents for a DGCA Pariksha (Computer Number) application.
 The attached PDF has these pages, in order:
@@ -40,7 +43,10 @@ Reply with ONLY this JSON inside one \`\`\`json code block, nothing else:
     "maths_obtained": 0, "maths_maximum": 0,
     "english_obtained": 0, "english_maximum": 0
   },
-  "aadhaar": {
+${niosSubs.length ? `  "nios": {
+    "name": "", "year_of_passing": "", "physics_obtained": 0, "physics_maximum": 0, "maths_obtained": 0, "maths_maximum": 0
+  },
+` : ''}  "aadhaar": {
     "name": "", "date_of_birth": "", "gender": "", "aadhaar_number": "",
     "care_of": "", "house": "", "street": "", "landmark": "", "locality": "",
     "village_town_city": "", "post_office": "", "sub_district": "", "district": "", "state": "", "pin_code": ""
@@ -56,7 +62,7 @@ export const CLAUDE_PROMPT = buildPrompt();
 
 // ---------- parsing ----------
 
-export function parseClaudeReply(text) {
+export function parseClaudeReply(text, nios = {}) {
   const t = String(text || '');
   const fenced = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
   let body = fenced ? fenced[1] : t;
@@ -66,7 +72,7 @@ export function parseClaudeReply(text) {
   let data;
   try { data = JSON.parse(body); }
   catch (e) { throw new Error('The answer is not complete JSON (' + e.message + '). Ask Claude to resend it.'); }
-  for (const k of ['tenth_certificate', 'tenth_marksheet', 'twelfth_certificate', 'aadhaar']) {
+  for (const k of ['tenth_certificate', 'tenth_marksheet', 'twelfth_certificate', 'aadhaar', ...(nios.phy || nios.maths ? ['nios'] : [])]) {
     if (!data[k] || typeof data[k] !== 'object') throw new Error(`Missing section "${k}" in Claude's answer.`);
   }
   return data;
@@ -154,7 +160,7 @@ export function aadhaarValid(n) {
 
 // ---------- building the student's details ----------
 
-export function buildDetails(r, contact = {}) {
+export function buildDetails(r, contact = {}, nios = {}) {
   const t = r.tenth_certificate, m = r.tenth_marksheet, w = r.twelfth_certificate, a = r.aadhaar;
   const name = splitName(t.name || w.name || a.name);
   const genderRaw = str(contact.gender || a.gender).toLowerCase();
@@ -180,12 +186,23 @@ export function buildDetails(r, contact = {}) {
     phy: num(w.physics_obtained), maths: num(w.maths_obtained), eng: num(w.english_obtained),
     phyMax: num(w.physics_maximum) || 200, mathsMax: num(w.maths_maximum) || 200, engMax: num(w.english_maximum) || 200,
   };
+  const n = r.nios || {};
+  if (nios.phy || nios.maths) {
+    if (nios.phy) { d.phy = num(n.physics_obtained); d.phyMax = num(n.physics_maximum) || 100; }
+    if (nios.maths) { d.maths = num(n.maths_obtained); d.mathsMax = num(n.maths_maximum) || 100; }
+    // NIOS education row = the NIOS subjects only (as done by hand: Maths alone → 33 / 100)
+    const subs = [nios.phy && [d.phy, d.phyMax], nios.maths && [d.maths, d.mathsMax]].filter(Boolean);
+    d.yN = year(n.year_of_passing);
+    d.mNobt = subs.some(([o]) => o == null) ? null : subs.reduce((t, [o]) => t + o, 0);
+    d.mNmax = subs.reduce((t, [, m]) => t + m, 0);
+  }
   return d;
 }
 
 export const derived = d => ({
   p10: percent(d.m10obt, d.m10max),
   p12: percent(d.m12obt, d.m12max),
+  pN: percent(d.mNobt, d.mNmax),
   fullName: [d.firstName, d.middleName, d.lastName].filter(Boolean).join(' '),
 });
 
@@ -197,6 +214,8 @@ export function checkDetails(d, r) {
     gender: 'Gender', mobile: 'Mobile', email: 'Email', addr1: 'Address line 1', city: 'Village/Town/City', pin: 'PIN',
     y10: '10th year', m10obt: '10th marks', m10max: '10th maximum', y12: '12th year', m12obt: '12th marks',
     m12max: '12th maximum', phy: 'Physics marks', maths: 'Maths marks', eng: 'English marks' };
+  const niosOn = !!(d.nios && (d.nios.phy || d.nios.maths));
+  if (niosOn) Object.assign(req, { yN: 'NIOS year', mNobt: 'NIOS marks', mNmax: 'NIOS maximum' });
   for (const [k, label] of Object.entries(req)) if (d[k] == null || d[k] === '') add('red', k, `${label} is empty`);
 
   if (d.mobile && !/^\d{10}$/.test(d.mobile)) add('red', 'mobile', 'Mobile must be 10 digits');
@@ -213,7 +232,10 @@ export function checkDetails(d, r) {
   over(d.maths, d.mathsMax, 'Maths', 'maths');
   over(d.eng, d.engMax, 'English', 'eng');
   const kerala12 = !d.board12 || d.board12 === 'KERALA', subMax = kerala12 ? 200 : 100;
+  over(d.mNobt, d.mNmax, 'NIOS marks', 'mNobt');
+  const atNios = { phyMax: niosOn && d.nios.phy, mathsMax: niosOn && d.nios.maths };
   for (const [k, n] of [['phyMax', 'Physics'], ['mathsMax', 'Maths'], ['engMax', 'English']]) {
+    if (atNios[k]) { if (d[k] !== 100) add('orange', k, `${n} (NIOS) maximum is ${d[k]}, not the usual 100`); continue; }
     if (d[k] !== subMax) add('orange', k, `${n} maximum is ${d[k]}, not the usual ${subMax}`);
   }
   if (kerala12 && d.m12max != null && d.m12max !== 1200) add('orange', 'm12max', `12th maximum is ${d.m12max}, not the usual 1200`);
@@ -228,7 +250,7 @@ export function checkDetails(d, r) {
       const uniq = [...new Set(present.map(([, v]) => normName(v)))];
       if (uniq.length > 1) add('red', field, `${label} differs: ` + present.map(([src, v]) => `${src} "${str(v)}"`).join(', '));
     };
-    cmp('Name', 'firstName', [['10th', t.name], ['12th', w.name], ['Aadhaar', a.name]]);
+    cmp('Name', 'firstName', [['10th', t.name], ['12th', w.name], ['Aadhaar', a.name], ['NIOS', r.nios && r.nios.name]]);
     cmp("Father's name", 'father', [['10th', t.father_name], ['12th', w.father_name]]);
     const co = str(a.care_of);
     if (/^\s*[SD]\s*\/?\s*O\b/i.test(co) && str(d.father)) {

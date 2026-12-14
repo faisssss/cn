@@ -4,18 +4,20 @@ CN Desk opens as a side panel in Chrome next to Pariksha. For one student at a t
 
 1. **Start** – takes mobile, email, gender, the studio photo (auto-cropped to 631×645, face ≈ 70%, under 195 KB) and the two final BVC files (used exactly as given).
 2. **Scan** – takes the 5-page scanned stack (signature, 10th pass certificate, 10th marksheet, 12th certificate, Aadhaar) as one PDF or one file per document; straightens, trims and whitens each page and warns about blurry/dark scans.
-3. **Read** – prepares a PDF and an instruction for Claude chat; you paste Claude's answer back.
+3. **Read** – one click sends the scans to Claude and fills in the answer. The Claude key lives in `extension/key.js`, which is not on GitHub: copy that file into the `extension` folder on each PC.
 4. **Review** – shows every value, splits name and address, calculates percentages (cut off at 2 decimals), and flags mismatches (name, father's/mother's name, DOB), bad Aadhaar check digit, marks over maximum, etc. Fixed answers (CPL, the NOs, same address) can be switched per student.
 5. **Labels & files** – places your handwritten "Sl. No" labels (drag, resize, ✕ to remove) and builds all files under the Pariksha limits (photo ≤195 KB JPG, signature ≤70 KB JPG, documents ≤500 KB PDF).
 6. **Pariksha** – does the routine clicks, fills the registration form, login email, personal details (with the NO→YES address fix), flight crew details (education + subjects) and attaches all 11 files with "BVC already in DGCA" in the two BVC boxes.
+
+**NIOS** (Physics and/or Maths passed at the National Institute of Open Schooling): choose it in step 1. That adds a NIOS BVC box, a NIOS certificate after the 12th sheet in the stack, a "10+2 Equivalent / NIOS" education row (the school row becomes "10+2 without PM"), the NIOS board and pass mark 33 on that subject, and the 16-row Documents page: the NIOS subject's Pass Certificate and Board Verification rows get the NIOS certificate and NIOS BVC, and the other subject's rows get the school's. Row 14 (XII Equivalency Certificate) is left for you. Label pictures for these rows are named `nsl…png` in `extension/labels`; until one exists, step 5 shows what to write on the sheet by hand.
 
 It **never** presses Submit, Save, Save and Next, Login or final submit, never types CAPTCHAs or passwords, and **saves nothing about students**: details live in memory only and are wiped by **Done** or by closing Chrome.
 
 ## Install on each PC (once)
 
-1. Download this repository as a ZIP (green **Code** button → **Download ZIP**) and unzip it somewhere permanent, e.g. `Documents\CN Desk`.
-2. In Chrome open `chrome://extensions`, switch on **Developer mode** (top right).
-3. Click **Load unpacked** and choose the `extension` folder.
+1. Get the CN Desk folder from whoever set it up (it includes `key.js` with the Claude key; GitHub's **Download ZIP** does not) and put it somewhere permanent, e.g. `Documents\CN Desk`.
+2. In Chrome open `chrome://extensions`, switch on **Developer mode** (top right). If an older CN Desk is listed, **Remove** it first.
+3. Click **Load unpacked** and choose the CN Desk folder (the one with `manifest.json` in it).
 4. Click the puzzle-piece icon in the toolbar and pin **CN Desk**. Clicking it opens the side panel.
 
 To update: replace the folder with the new version and press the ↻ reload button on the CN Desk card in `chrome://extensions`.

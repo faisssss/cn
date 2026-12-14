@@ -62,9 +62,6 @@ await shot('2-scan.png');
 
 // ---- 3 Read
 await panel.click('[data-step=read]');
-await panel.click('[data-act=prepClaude]'); await idle();
-S = await state();
-check(S.claudeDl != null, 'PDF for Claude saved to Downloads');
 const st = await stored();
 check(st.cnImg && Object.keys(st.cnImg.pages).length === 5 && st.cnImg.photo, 'scans + photo kept in session memory (' + Math.round(JSON.stringify(st).length / 1024) + ' KB of 10 MB)');
 const reply = '```json\n' + JSON.stringify({
@@ -79,7 +76,6 @@ await panel.fill('#reply', reply);
 await panel.click('[data-act=useReply]');
 await panel.waitForSelector('[data-act=confirm]');
 S = await state();
-check(S.claudeDl == null, 'Claude PDF deleted from Downloads after the answer was used');
 check(S.details.firstName === 'ANITA' && S.details.middleName === 'ROSE' && S.details.lastName === 'K', 'name split ANITA / ROSE / K');
 await shot('4-review.png');
 await panel.click('[data-act=confirm]');
@@ -145,8 +141,11 @@ await pp.goto('https://pariksha.dgca.gov.in/login');
 await pp.waitForFunction(() => document.querySelector('input[placeholder*="Email"]').value !== '', null, { timeout: 15000 });
 check(await pp.evaluate(() => document.querySelector('input[placeholder*="Email"]').value) === 'test.student@example.com', 'login email filled');
 
-// DigiLocker skip → personal details
+// DigiLocker: CN Desk must NOT press Skip; the person does → personal details
 await pp.goto('https://pariksha.dgca.gov.in/digilocker.jsp');
+await panel.waitForTimeout(2500);
+check(pp.url().includes('digilocker.jsp'), 'Skip Digilocker step left for the person');
+await pp.click('text=Skip Digilocker step');
 await pp.waitForURL('**/Personal_Details_of_Flight_Crew', { timeout: 15000 });
 await panel.waitForFunction(() => document.querySelector('.page-now')?.textContent.includes('Personal'));
 await panel.click('[data-act=fill]');
