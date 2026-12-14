@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
   "name": "CN Desk",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Prepares documents and fills DGCA Pariksha Computer Number applications. Nothing about students is saved.",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_title": "Open CN Desk" },
   "side_panel": { "default_path": "panel.html" },
   "background": { "service_worker": "background.js" },
-  "permissions": ["sidePanel", "storage", "tabs", "scripting", "downloads", "clipboardWrite"],
-  "host_permissions": ["https://pariksha.dgca.gov.in/*"],
+  "permissions": ["sidePanel", "storage", "tabs", "scripting", "clipboardWrite"],
+  "host_permissions": ["https://pariksha.dgca.gov.in/*", "https://api.anthropic.com/*"],
   "content_scripts": [{
     "matches": ["https://pariksha.dgca.gov.in/*"],
     "js": ["content.js"],

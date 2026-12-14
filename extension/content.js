@@ -194,14 +194,22 @@
     await fillRadio(r, 'Defence', opt.defence, `Defence pilot: ${opt.defence}`);
     await fillRadio(r, 'Have_you_studied_abroad', opt.abroad, `Foreign university: ${opt.abroad}`);
 
+    const NIOS = 'National Institute of Open Schooling', nios = d.nios || {}, niosOn = !!(nios.phy || nios.maths);
     const edu = visibleTable(['educationwith12', 'education']);
     if (!edu) r.bad('Education table', 'not found');
     else {
-      const rows = await ensureRows(edu, 2);
+      const rows = await ensureRows(edu, niosOn ? 3 : 2);
       if (rows[0]) await fillRow(r, rows[0], '10th', ['10th', d.board10Name || 'Kerala Board of Public Examination', d.y10, 'Percentage'],
         ['', '1', String(d.m10obt ?? ''), String(d.m10max ?? ''), d.p10, '']);
       else r.bad('Education 10th row', 'row not found');
-      if (rows[1]) await fillRow(r, rows[1], '12th', ['10+2 with PM', d.board12Name || 'Kerala Board of Higher Secondary Education', d.y12, 'Percentage'],
+      // with NIOS: NIOS row second, school 12th third (as filled by hand); the school row is then without PM
+      const r12 = niosOn ? rows[2] : rows[1];
+      if (niosOn) {
+        if (rows[1]) await fillRow(r, rows[1], 'NIOS', ['10+2 Equivalent', NIOS, d.yN, 'Percentage'],
+          ['', '1', String(d.mNobt ?? ''), String(d.mNmax ?? ''), d.pN, '']);
+        else r.bad('Education NIOS row', 'row not found – press Add Row and fill again');
+      }
+      if (r12) await fillRow(r, r12, '12th', [niosOn ? '10+2 without PM' : '10+2 with PM', d.board12Name || 'Kerala Board of Higher Secondary Education', d.y12, 'Percentage'],
         ['', '2', String(d.m12obt ?? ''), String(d.m12max ?? ''), d.p12, '']);
       else r.bad('Education 12th row', 'row not found – press Add Row and fill again');
     }
@@ -210,11 +218,11 @@
     else {
       const rows = await ensureRows(sub, 3);
       const HSE = d.board12Name || 'Kerala Board of Higher Secondary Education', PASS = String(d.pass ?? 64);
-      const subjects = [['Maths', d.maths, d.mathsMax], ['Physics', d.phy, d.phyMax], ['English', d.eng, d.engMax]];
+      const subjects = [['Maths', d.maths, d.mathsMax, nios.maths], ['Physics', d.phy, d.phyMax, nios.phy], ['English', d.eng, d.engMax, false]];
       for (let i = 0; i < 3; i++) {
         if (!rows[i]) { r.bad(`Subject row ${i + 1}`, 'row not found'); continue; }
-        const [name, obt, max] = subjects[i];
-        await fillRow(r, rows[i], name, [name, HSE], [String(obt ?? ''), String(max ?? 200), PASS]);
+        const [name, obt, max, atNios] = subjects[i];
+        await fillRow(r, rows[i], name, [name, atNios ? NIOS : HSE], [String(obt ?? ''), String(max ?? 200), atNios ? '33' : PASS]);
       }
     }
     await fillRadio(r, 'additionaldoc', opt.additionalDoc, `Additional document: ${opt.additionalDoc}`);
@@ -238,10 +246,18 @@
     }
     return null;
   }
-  async function attachFiles(files, onlyMissing) {
+  const docType = tr => (tr.cells[2] ? tr.cells[2].textContent : '').replace(/\s+/g, ' ').trim();
+  const docInput = f => {
+    if (!f.re) return document.getElementById(`DocumentTable-${f.row}uploadfile`);
+    const re = new RegExp(f.re, 'i'), tr = $$('tr[id^="DocumentTable-"]').find(t => re.test(docType(t)));
+    return tr ? $('input[type=file]', tr) : null;
+  };
+  async function attachFiles(files, onlyMissing, expectRows) {
     const r = makeReport();
+    const onPage = $$('input[type=file][id^="DocumentTable-"]').length;
+    if (expectRows && onPage !== expectRows) return { error: `This Documents page has ${onPage} rows but CN Desk expected ${expectRows}. Check "passed at NIOS" in step 1.` };
     for (const f of files) {
-      const input = document.getElementById(`DocumentTable-${f.row}uploadfile`);
+      const input = docInput(f);
       const label = `${f.row}. ${f.title}`;
       if (!input) { r.bad(label, 'upload box not found'); continue; }
       const tr = input.closest('tr');
@@ -307,7 +323,6 @@
     if (k === 'welcome') return byText('a,button', /^Click Here To Proceed$/i);
     if (k === 'home') return stage === 'login' ? flightCrewLink(/^Candidate Login$/i) : flightCrewLink(/^NEW Candidate Registration$/i);
     if (k === 'digichoice') return byText('button,a,input[type=button]', /^No$/i);
-    if (k === 'digiskip') return byText('button,a,input[type=button]', /^Skip Digilocker step$/i);
     return null;
   }
   async function doRoutine(k, stage) {
@@ -349,7 +364,7 @@
           if (k === 'login') return reply(fillLogin(msg.data.email));
           return reply({ error: 'This page is not one CN Desk fills.' });
         }
-        if (msg.cmd === 'attach') return reply(kind() === 'documents' ? await attachFiles(msg.files, msg.onlyMissing) : { error: 'Open the Documents page first.' });
+        if (msg.cmd === 'attach') return reply(kind() === 'documents' ? await attachFiles(msg.files, msg.onlyMissing, msg.expectRows) : { error: 'Open the Documents page first.' });
         if (msg.cmd === 'routine') return reply(await doRoutine(kind(), msg.stage));
         reply({ error: 'unknown command' });
       } catch (e) { reply({ error: String(e && e.message || e) }); }

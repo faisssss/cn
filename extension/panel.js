@@ -9,49 +9,68 @@ const STEPS = [['start', '1 Start'], ['scan', '2 Scan'], ['read', '3 Read'], ['r
 // Boards: Kerala State 10th = pass certificate + marksheet (2 sheets), 12th = one sheet.
 //         ICSE 10th and 12th = 2 sheets each.  CBSE 10th and 12th = one sheet each.
 const BOARDS = [['KERALA', 'Kerala State'], ['CBSE', 'CBSE'], ['ICSE', 'ICSE']];
+const NIOS_NAME = 'National Institute of Open Schooling';
 const BOARD_NAME = {
   10: { KERALA: 'Kerala Board of Public Examination', CBSE: 'Central Board of Secondary Education', ICSE: 'ICSE' },
   12: { KERALA: 'Kerala Board of Higher Secondary Education', CBSE: 'Central Board of Secondary Education', ICSE: 'ICSE' },
 };
+const niosOn = () => !!(S.nios && (S.nios.phy || S.nios.maths));
+const NIOS_CHOICES = [['', 'No'], ['maths', 'Maths'], ['phy', 'Physics'], ['both', 'Physics and Maths']];
+const niosChoice = () => (S.nios.phy && S.nios.maths ? 'both' : S.nios.phy ? 'phy' : S.nios.maths ? 'maths' : '');
 function docs() {
   const b = S.boards || {}, out = [{ key: 'sign', name: 'Signature sheet' }];
-  if (b.b10 === 'CBSE') out.push({ key: 'cert10', name: '10th marksheet + pass certificate (one sheet)', label: 'sl3_4_5', slots: '3, 4, 5', w: 0.5 });
-  else out.push({ key: 'cert10', name: '10th pass certificate', label: 'sl3_5', slots: '3 + 5', w: 0.55 },
-    { key: 'marks10', name: '10th marksheet', label: 'sl4', slots: '4', w: 0.42 });
-  if (b.b12 === 'ICSE') out.push({ key: 'cert12', name: '12th pass certificate', label: 'sl7', slots: '7', w: 0.6 },
-    { key: 'marks12', name: '12th marksheet', label: 'sl9', slots: '9', w: 0.55 });
-  else out.push({ key: 'cert12', name: '12th marksheet + pass certificate (one sheet)', label: 'sl7_9', slots: '7 + 9', w: 0.6 });
-  out.push({ key: 'aadhaar', name: 'Aadhaar (card form)', label: 'sl10_11', slots: '10 + 11', w: 0.68 });
+  if (b.b10 === 'CBSE') out.push({ key: 'cert10', name: '10th marksheet + pass certificate (one sheet)', w: 0.5 });
+  else out.push({ key: 'cert10', name: '10th pass certificate', w: 0.55 }, { key: 'marks10', name: '10th marksheet', w: 0.42 });
+  if (b.b12 === 'ICSE') out.push({ key: 'cert12', name: '12th pass certificate', w: 0.6 }, { key: 'marks12', name: '12th marksheet', w: 0.55 });
+  else out.push({ key: 'cert12', name: '12th marksheet + pass certificate (one sheet)', w: 0.6 });
+  if (niosOn()) out.push({ key: 'nios', name: 'NIOS certificate', w: 0.6 });
+  out.push({ key: 'aadhaar', name: 'Aadhaar (card form)', w: 0.68 });
+  // the label and "Sl. No" follow the Documents rows the sheet goes into (NIOS rows are numbered differently: "nsl…")
+  const sl = slots();
+  for (const d of out.slice(1)) {
+    const rows = sl.filter(s => s.file === d.key).map(s => s.row);
+    d.label = (niosOn() ? 'nsl' : 'sl') + rows.join('_'); d.slots = rows.join(', ');
+  }
   return out;
 }
 const labelled = () => docs().filter(d => d.label);
-const ALL_DOC_KEYS = ['sign', 'cert10', 'marks10', 'cert12', 'marks12', 'aadhaar'];
-const HAS_PHOTO = ['cert10', 'cert12', 'aadhaar']; // documents with the student's photo on them
+const ALL_DOC_KEYS = ['sign', 'cert10', 'marks10', 'cert12', 'marks12', 'nios', 'aadhaar'];
+const HAS_PHOTO = ['cert10', 'cert12', 'nios', 'aadhaar']; // documents with the student's photo on them
 const KEEP_WHOLE_PAGE = ['aadhaar'];              // Aadhaar page: label space on top + blank below stay as they are
 const procOpts = key => ({ hasPhoto: HAS_PHOTO.includes(key), cropToContent: !KEEP_WHOLE_PAGE.includes(key) });
-function slots() {
-  const has = k => docs().some(d => d.key === k);
-  return SLOT_LIST.map(s => ({ ...s, file: s.file === 'marks10' && !has('marks10') ? 'cert10' : s.file === 'marks12' && !has('marks12') ? 'cert12' : s.file }));
-}
+// Documents page rows in the site's order. `re` finds the row by its Document Type text (rows shift when NIOS rows appear).
 const SLOT_LIST = [
-  { row: 1, title: 'Applicant Photograph', file: 'photo' },
-  { row: 2, title: 'Applicant Signature', file: 'sign' },
-  { row: 3, title: 'Date of Birth Proof', file: 'cert10' },
-  { row: 4, title: 'Xth Marksheet', file: 'marks10' },
-  { row: 5, title: 'Xth Pass Certificate', file: 'cert10' },
-  { row: 6, title: 'BVC for Xth', file: 'b10', docNumber: 'BVC already in DGCA' },
-  { row: 7, title: 'XIIth Pass Certificate', file: 'cert12' },
-  { row: 8, title: 'BVC for XIIth', file: 'b12', docNumber: 'BVC already in DGCA' },
-  { row: 9, title: 'XIIth Marksheet', file: 'marks12' },
-  { row: 10, title: 'UID Aadhar Card', file: 'aadhaar' },
-  { row: 11, title: 'Proof of Permanent Address', file: 'aadhaar' },
+  { title: 'Applicant Photograph', re: '^Applicant Photograph', file: 'photo' },
+  { title: 'Applicant Signature', re: '^Applicant Signature', file: 'sign' },
+  { title: 'Date of Birth Proof', re: '^Date of Birth Proof', file: 'cert10' },
+  { title: 'Xth Marksheet', re: '^Xth Marksheet', file: 'marks10' },
+  { title: 'Xth Pass Certificate', re: '^Xth Pass Certificate', file: 'cert10' },
+  { title: 'BVC for Xth', re: '^Board Verification Certificate for Xth', file: 'b10', docNumber: 'BVC already in DGCA' },
+  { title: 'XIIth Pass Certificate', re: '^XIIth ?/ ?Equivalent Pass Certificate', file: 'cert12' },
+  { title: 'Physics Pass Certificate', re: '^Physics Pass Certificate', file: 'phy', nios: true },
+  { title: 'Maths Pass Certificate', re: '^Maths Pass Certificate', file: 'maths', nios: true },
+  { title: 'Physics Board Verification', re: '^Physics Board Verif', file: 'phyBvc', nios: true },
+  { title: 'Maths Board Verification', re: '^Maths Board Verif', file: 'mathsBvc', nios: true },
+  { title: 'BVC for XIIth', re: '^Board Verification Certificate for XIIth', file: 'b12', docNumber: 'BVC already in DGCA' },
+  { title: 'XIIth Marksheet', re: '^XIIth ?/ ?Equivalent Marksheet', file: 'marks12' },
+  { title: 'XII Equivalency Certificate', re: '^XII Equivalency', file: null, nios: true },   // not decided yet: left to the person
+  { title: 'UID Aadhar Card', re: '^UID Aadhaa?r', file: 'aadhaar' },
+  { title: 'Proof of Permanent Address', re: 'Proof of Permanent Address', file: 'aadhaar' },
 ];
+function slots() {
+  const b = S.boards || {}, n = S.nios || {};
+  const map = { marks10: b.b10 === 'CBSE' ? 'cert10' : 'marks10', marks12: b.b12 === 'ICSE' ? 'marks12' : 'cert12',
+    phy: n.phy ? 'nios' : 'cert12', maths: n.maths ? 'nios' : 'cert12', phyBvc: n.phy ? 'bnios' : 'b12', mathsBvc: n.maths ? 'bnios' : 'b12' };
+  return SLOT_LIST.filter(s => !s.nios || niosOn()).map((s, i) => ({ ...s, row: i + 1, file: s.file in map ? map[s.file] : s.file }));
+}
+const uploadSlots = () => slots().filter(s => s.file);
+const bvcKeys = () => ['b10', 'b12', ...(niosOn() ? ['bnios'] : [])];
 const PAGE_NAMES = {
   welcome: 'Welcome page', home: 'Home (login module)', terms: 'Instructions', digichoice: 'DigiLocker question',
   register: 'New Candidate Registration', login: 'Candidate Login', digiskip: 'DigiLocker fetch',
   personal: 'Personal details', flight: 'Flight crew details', documents: 'Documents', unknown: 'Another page',
 };
-const ROUTINE = ['welcome', 'home', 'terms', 'digichoice', 'digiskip'];
+const ROUTINE = ['welcome', 'home', 'terms', 'digichoice'];   // "Skip Digilocker step" is left to the person on purpose
 const PARIKSHA = 'https://pariksha.dgca.gov.in/';
 
 // ---------------------------------------------------------------- state
@@ -60,11 +79,14 @@ const fresh = () => ({
   step: 'start', contact: { mobile: '', email: '', gender: '' },
   photo: null, bvc: {}, docMeta: {}, reply: null, details: null, edited: {}, dismissed: [],
   options: { ...DEFAULT_OPTIONS }, confirmed: false, labels: {}, files: {}, stage: 'register',
-  pariksha: {}, lastReport: null, claudeDl: null, boards: { b10: 'KERALA', b12: 'KERALA' },
+  pariksha: {}, lastReport: null, boards: { b10: 'KERALA', b12: 'KERALA' }, nios: { phy: false, maths: false },
 });
 let S = fresh();
 const M = { photo: null, pages: {}, labelImgs: {}, pageKind: null, tabId: null, busy: '' }; // memory only
 let settings = { routineAuto: true, labelPos: {} };
+// key.js is kept out of GitHub; a copy without it must still load, so import it softly
+const API_KEY = await import('./key.js').then(m => m.CLAUDE_API_KEY).catch(() => '');
+const hasKey = /^sk-ant-/.test(API_KEY);
 globalThis.__cnMem = M; globalThis.__cnState = () => S; // for tests
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -78,7 +100,7 @@ let saveT = 0;
 function save() {
   clearTimeout(saveT);
   saveT = setTimeout(async () => {
-    const keep = {}; for (const k of ['photo', 'b10', 'b12']) if (S.files[k]) keep[k] = S.files[k];
+    const keep = {}; for (const k of ['photo', 'b10', 'b12', 'bnios']) if (S.files[k]) keep[k] = S.files[k];
     try { await chrome.storage.session.set({ cn: { ...S, files: keep } }); }
     catch (e) { console.warn('session save failed', e); }
   }, 300);
@@ -139,7 +161,7 @@ const validMobile = m => /^\d{10}$/.test(m || '');
 const validEmail = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e || '');
 const hasPages = k => (M.pages[k] && M.pages[k].length) || (S.docMeta[k] && S.docMeta[k].pages);
 const doneMap = () => ({
-  start: validMobile(S.contact.mobile) && validEmail(S.contact.email) && !!S.contact.gender && !!S.photo && !!S.bvc.b10 && !!S.bvc.b12,
+  start: validMobile(S.contact.mobile) && validEmail(S.contact.email) && !!S.contact.gender && !!S.photo && bvcKeys().every(k => S.bvc[k]),
   scan: docs().every(d => hasPages(d.key)),
   read: !!S.reply,
   review: !!S.confirmed,
@@ -190,6 +212,8 @@ function vStart() {
       ${['b10', 'b12'].map(k => `<label class="f">${k === 'b10' ? '10th' : '12th'} board<select data-board="${k}">
         ${BOARDS.map(([v, n]) => `<option value="${v}" ${S.boards[k] === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}
     </div>
+    <label class="f">Physics / Maths passed at NIOS<select data-nios>
+      ${NIOS_CHOICES.map(([v, n]) => `<option value="${v}" ${niosChoice() === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <div class="muted small">10th: ${S.boards.b10 === 'CBSE' ? 'one sheet (marksheet + pass certificate)' : 'pass certificate and marksheet are separate'} ·
       12th: ${S.boards.b12 === 'ICSE' ? 'pass certificate and marksheet are separate' : 'one sheet (marksheet + pass certificate)'}</div>
   </div>
@@ -203,7 +227,7 @@ function vStart() {
       : `<div class="drop" data-drop="photo">Drop the studio JPG here, or <label class="file small">choose file<input type="file" data-photo accept="image/*"></label></div>`}
   </div>
   <div class="card"><h3>BVCs <span class="muted small">2 pages each, used exactly as given</span></h3>
-    ${bvcBox('b10', 'BVC 10th')}${bvcBox('b12', 'BVC 12th')}
+    ${bvcBox('b10', 'BVC 10th')}${bvcBox('b12', 'BVC 12th')}${niosOn() ? bvcBox('bnios', 'BVC NIOS') : ''}
   </div>
   ${next('scan')}`;
 }
@@ -244,18 +268,13 @@ function vRead() {
   const ready = docs().filter(d => d.key !== 'sign').every(d => M.pages[d.key] && M.pages[d.key].length);
   return `
   <div class="card"><h3>Read the details with Claude</h3>
-    <ol class="howto">
-      <li>Press <b>Prepare for Claude</b>. A PDF is saved to Downloads and the instruction is copied.</li>
-      <li>Open Claude, paste (Ctrl+V), attach the PDF from Downloads, send.</li>
-      <li>Copy Claude's whole answer and paste it below.</li>
-    </ol>
-    <div class="row"><button class="primary" data-act="prepClaude" ${ready ? '' : 'disabled'}>Prepare for Claude</button>
-      <button data-act="copyPrompt">Copy instruction again</button>
-      <button data-act="openClaude">Open Claude</button></div>
+    ${hasKey
+      ? `<button class="primary big" data-act="readClaude" ${ready ? '' : 'disabled'}>Read with Claude</button>`
+      : '<div class="warn">This copy of CN Desk has no Claude key (extension/key.js). Ask whoever set it up.</div>'}
     ${ready ? '' : '<div class="warn">Add all the documents in step 2 first.</div>'}
   </div>
   <div class="card"><h3>Claude's answer</h3>
-    <textarea id="reply" rows="8" placeholder="Paste the whole answer here">${S.reply ? esc(JSON.stringify(S.reply, null, 1)) : ''}</textarea>
+    <textarea id="reply" rows="8" placeholder="Filled in by Read with Claude – you can correct it here">${S.reply ? esc(JSON.stringify(S.reply, null, 1)) : ''}</textarea>
     <div class="row"><button class="primary" data-act="useReply">Use this answer</button>
       ${S.reply ? '<span class="pill ok">Answer loaded ✓</span>' : ''}</div>
     <div id="replyErr" class="warn"></div>
@@ -272,7 +291,8 @@ const fieldsFor = d => [
   ['10th', [['y10', 'Year of passing'], ['m10obt', 'Marks obtained', 'num'], ['m10max', 'Maximum marks', 'num']]],
   ['12th', [['y12', 'Year of passing'], ['m12obt', 'Total obtained', 'num'], ['m12max', 'Total maximum', 'num'],
     ['maths', `Maths (/${d.mathsMax ?? 200})`, 'num'], ['phy', `Physics (/${d.phyMax ?? 200})`, 'num'], ['eng', `English (/${d.engMax ?? 200})`, 'num'],
-    ['pass', 'Passing marks (each subject)', 'num']]],
+    ['pass', `Passing marks (each ${niosOn() ? 'school ' : ''}subject)`, 'num']]],
+  ...(d.nios && (d.nios.phy || d.nios.maths) ? [['NIOS', [['yN', 'Year of passing'], ['mNobt', 'Marks obtained', 'num'], ['mNmax', 'Maximum marks', 'num']]]] : []),
 ];
 const OPTION_ROWS = [
   ['category', 'Registration category', ['CPL', 'PPL', 'ATPL', 'FDEG', 'FATA', 'SFE', 'FN']],
@@ -308,6 +328,7 @@ function vReview() {
     ${title === '10th' ? `<div class="small">Percentage: <b>${dv.p10 || '–'}</b> <span class="muted">(cut off after 2 decimals)</span></div>` : ''}
     ${title === '10th' ? `<div class="small">Board: ${esc(d.board10Name)}</div>` : ''}
     ${title === '12th' ? `<div class="small">Percentage: <b>${dv.p12 || '–'}</b> · Board: ${esc(d.board12Name)} · pass ${esc(d.pass)}</div>` : ''}
+    ${title === 'NIOS' ? `<div class="small">Percentage: <b>${dv.pN || '–'}</b> · Board: ${NIOS_NAME} · NIOS subjects only · pass 33</div>` : ''}
   </div>`).join('')}
   <div class="card opts"><h3>Student options <span class="muted small">(this student only)</span></h3>
     ${OPTION_ROWS.map(([k, label, vals]) => `<div class="row"><span>${label}</span><select data-o="${k}">${vals.map(v => `<option ${S.options[k] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`).join('')}
@@ -344,6 +365,7 @@ function filesCard() {
   const f = S.files, canBuild = canBuildFiles();
   const slotRow = s => {
     const file = f[s.file];
+    if (!s.file) return `<div class="s"><b>${s.row}</b><span class="t">${s.title}</span><span class="pill orange">left for you</span></div>`;
     return `<div class="s"><b>${s.row}</b><span class="t">${s.title}${s.docNumber ? ` <span class="muted small">+ "${s.docNumber}"</span>` : ''}</span>
       ${file ? `<span class="pill ${file.kb * 1024 <= limitFor(s.file) ? 'ok' : 'red'}">${file.type === 'application/pdf' ? 'PDF' : 'JPG'} ${file.kb} KB</span>` : '<span class="pill">not built</span>'}</div>`;
   };
@@ -355,8 +377,8 @@ function filesCard() {
   ${allBuilt() ? next('pariksha', 'Go to Pariksha') : ''}</div>`;
 }
 function refreshFilesCard() { const el = $('#filesCard'); if (el) el.outerHTML = filesCard(); refreshStepsOnly(); }
-function canBuildFiles() { return docs().every(d => M.pages[d.key] && M.pages[d.key].length) && !!S.photo && !!S.bvc.b10 && !!S.bvc.b12; }
-const allBuilt = () => ['photo', 'b10', 'b12', ...docs().map(d => d.key)].every(k => S.files[k]);
+function canBuildFiles() { return docs().every(d => M.pages[d.key] && M.pages[d.key].length) && !!S.photo && bvcKeys().every(k => S.bvc[k]); }
+const allBuilt = () => ['photo', ...bvcKeys(), ...docs().map(d => d.key)].every(k => S.files[k]);
 // open step 5 or attach → build whatever is missing, without asking
 async function ensureBuilt() { if (!allBuilt() && canBuildFiles() && !M.busy) await buildFiles({ quiet: true }); }
 const limitFor = k => (k === 'photo' ? IMG.LIMITS.photo : k === 'sign' ? IMG.LIMITS.sign : IMG.LIMITS.pdf);
@@ -369,9 +391,10 @@ function vPariksha() {
   let action = '';
   if (!k) action = `<p>Open Pariksha in this window.</p><button class="primary big" data-act="openPariksha">Open Pariksha</button>`;
   else if (fillable) action = `<button class="primary big" data-act="fill">${S.pariksha[k] ? 'Re-fill this page' : 'Fill this page'}</button>`;
-  else if (k === 'documents') action = `<button class="primary big" data-act="attach" ${allBuilt() || canBuildFiles() ? '' : 'disabled'}>Upload all 11 files</button>
+  else if (k === 'documents') action = `<button class="primary big" data-act="attach" ${allBuilt() || canBuildFiles() ? '' : 'disabled'}>Upload all ${uploadSlots().length} files</button>
       ${rep && rep.failed && rep.failed.length ? '<button class="big" data-act="attachMissing" style="margin-top:6px">Upload only the missing ones</button>' : ''}
       ${allBuilt() || canBuildFiles() ? '' : '<div class="warn">Some documents are missing – check steps 1 and 2.</div>'}`;
+  else if (k === 'digiskip') action = '<p>Press <b>Skip Digilocker step</b> on the page yourself.</p>';
   else if (ROUTINE.includes(k)) action = `<button class="big" data-act="routine">${routineLabel(k)}</button>`;
   else action = '<p class="muted">Not a page CN Desk fills.</p>';
   return `
@@ -393,12 +416,12 @@ function vPariksha() {
       <div class="s"><span class="t">Documents attached</span>${status('documents')}</div>
     </div>
     <label class="toggle small" style="margin-top:8px"><input type="checkbox" data-act="routineToggle" ${settings.routineAuto ? 'checked' : ''}>
-      Do routine clicks automatically (Proceed, New Registration / Candidate Login, Instructions tick + Submit, DigiLocker No / Skip)</label>
+      Do routine clicks automatically (Proceed, New Registration / Candidate Login, Instructions tick + Submit, DigiLocker No)</label>
   </div>`;
 }
 function routineLabel(k) {
   return { welcome: 'Click "Click Here To Proceed"', home: S.stage === 'login' ? 'Click Flight Crew → Candidate Login' : 'Click Flight Crew → NEW Candidate Registration',
-    terms: 'Tick "I have read" and press Submit', digichoice: 'Click "No"', digiskip: 'Click "Skip Digilocker step"' }[k];
+    terms: 'Tick "I have read" and press Submit', digichoice: 'Click "No"' }[k];
 }
 function vReport(r) {
   if (r.error) return `<div class="card"><span class="warn">${esc(r.error)}</span></div>`;
@@ -415,10 +438,11 @@ function vFinal(k) {
   if (k === 'register') rows = [['Name', `${d.title} / ${d.firstName} / ${d.middleName || '–'} / ${d.lastName || '–'}`], ['Mother', d.mother], ['Father', d.father],
     ['DOB', d.dob], ['Gender', d.gender], ['Aadhaar', d.aadhaar], ['Mobile', d.mobile], ['Email', d.email], ['1.15', 'Never registered with DGCA – ticked']];
   if (k === 'flight') rows = [['Category', S.options.category], ['10th', `${d.board10Name} · ${d.y10} · ${d.m10obt}/${d.m10max} · ${dv.p10}%`],
-    ['12th', `10+2 with PM · ${d.board12Name} · ${d.y12} · ${d.m12obt}/${d.m12max} · ${dv.p12}%`],
-    ['Subjects', `Maths ${d.maths}/${d.mathsMax} · Physics ${d.phy}/${d.phyMax} · English ${d.eng}/${d.engMax} · pass ${d.pass}`],
+    ...(niosOn() ? [['NIOS', `10+2 Equivalent · ${NIOS_NAME} · ${d.yN} · ${d.mNobt}/${d.mNmax} · ${dv.pN}%`]] : []),
+    ['12th', `10+2 ${niosOn() ? 'without' : 'with'} PM · ${d.board12Name} · ${d.y12} · ${d.m12obt}/${d.m12max} · ${dv.p12}%`],
+    ['Subjects', `Maths ${d.maths}/${d.mathsMax}${S.nios.maths ? ' (NIOS, pass 33)' : ''} · Physics ${d.phy}/${d.phyMax}${S.nios.phy ? ' (NIOS, pass 33)' : ''} · English ${d.eng}/${d.engMax} · pass ${d.pass}`],
     ['Answers', OPTION_ROWS.slice(2).filter(o => o[0] !== 'sameAddress').map(o => `${o[1].split(' (')[0]}: ${S.options[o[0]]}`).join(' · ')]];
-  if (k === 'documents') rows = slots().map(s => [s.row, `${s.title} – ${S.files[s.file] ? S.files[s.file].kb + ' KB' : 'missing'}${s.docNumber ? ` · "${s.docNumber}"` : ''}`]);
+  if (k === 'documents') rows = slots().map(s => [s.row, `${s.title} – ${!s.file ? 'left for you' : S.files[s.file] ? S.files[s.file].kb + ' KB' : 'missing'}${s.docNumber ? ` · "${s.docNumber}"` : ''}`]);
   const btn = { register: 'Submit', flight: 'Save and Next', documents: 'Save and Next' }[k];
   return `<div class="card final"><h3>Final check before you press ${btn}</h3>
     <div class="small">This cannot be edited after it is submitted.</div>
@@ -457,9 +481,7 @@ document.addEventListener('click', async e => {
   const act = t.dataset.act;
   try {
     if (act === 'photoEdit') return openPhotoEditor();
-    if (act === 'prepClaude') return prepClaude();
-    if (act === 'copyPrompt') { await navigator.clipboard.writeText(currentPrompt()); return toast('Instruction copied'); }
-    if (act === 'openClaude') return chrome.tabs.create({ url: 'https://claude.ai/new' });
+    if (act === 'readClaude') return readClaude();
     if (act === 'useReply') return useReply();
     if (act === 'confirm') { S.confirmed = true; S.step = 'labels'; save(); render(); window.scrollTo(0, 0); return ensureBuilt(); }
     if (act === 'build') return buildFiles();
@@ -494,6 +516,12 @@ document.addEventListener('change', async e => {
   if (t.dataset.board) {
     S.boards[t.dataset.board] = t.value; invalidateFiles(); applyBoards(); S.confirmed = false;
     save(); return render();
+  }
+  if (t.hasAttribute('data-nios')) {
+    const v = t.value; S.nios = { phy: v === 'phy' || v === 'both', maths: v === 'maths' || v === 'both' };
+    invalidateFiles(); applyBoards(); S.confirmed = false; save(); render();
+    if (S.reply) toast('NIOS changed – press Read with Claude again in step 3.', 6000);
+    return;
   }
   if (t.dataset.stage) { S.stage = t.dataset.stage; save(); return render(); }
   if (t.type === 'radio' && t.dataset.c) return;
@@ -665,8 +693,8 @@ function openOverlay(title, tools, hint, onClose) {
 
 // ---------------------------------------------------------------- 3 read
 
-async function prepClaude() {
-  busy('Preparing the PDF for Claude…');
+// The scanned pages (no signature) as one PDF, kept in memory only.
+function claudePdf() {
   const pages = docs().filter(d => d.key !== 'sign').flatMap(d => M.pages[d.key].map(p => p.cur));
   const doc = new jspdf.jsPDF({ unit: 'pt', format: 'a4', compress: true });
   pages.forEach((c, i) => {
@@ -674,54 +702,83 @@ async function prepClaude() {
     if (i === 0) doc.deletePage(1);
     doc.addPage([W, H], W > H ? 'l' : 'p'); doc.addImage(s.toDataURL('image/jpeg', 0.85), 'JPEG', 0, 0, W, H);
   });
-  const url = URL.createObjectURL(doc.output('blob'));
-  await removeClaudeDownload();
-  S.claudeDl = await chrome.downloads.download({ url, filename: `CN-Desk-for-Claude-${Date.now()}.pdf`, conflictAction: 'uniquify', saveAs: false });
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-  let copied = true;
-  try { await navigator.clipboard.writeText(currentPrompt()); } catch (e) { copied = false; }
-  M.busy = ''; save(); render();
-  toast(copied ? 'PDF saved to Downloads and instruction copied. Open Claude, paste, attach the PDF.'
-    : 'PDF saved to Downloads. Press "Copy instruction again" to copy the instruction.', 6000);
+  return doc.output('blob');
 }
-const currentPrompt = () => buildPrompt(S.boards);
+// Sends the PDF + instruction straight to the Claude API. Plain fetch: the extension has no build step to bundle the SDK.
+async function readClaude() {
+  busy('Claude is reading the documents (can take a minute)…');
+  let text;
+  try {
+    const pdf = (await IMG.blobToDataURL(claudePdf())).split(',')[1];
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': API_KEY,
+        'anthropic-version': '2026-10-21',
+        'anthropic-beta': 'server-side-fallback-2026-07-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify({
+        model: 'claude-opus-5-5', max_tokens: 16000,
+        output_config: { effort: 'high' },
+        fallbacks: 'default',
+        messages: [{ role: 'user', content: [
+          { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf } },
+          { type: 'text', text: currentPrompt() },
+        ] }],
+      }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (res.status === 401) throw new Error('The Claude key in extension/key.js was refused – it needs replacing.');
+    if (res.status === 429 || res.status === 529) throw new Error('Claude is busy right now. Try again in a minute.');
+    if (!res.ok) throw new Error((body.error && body.error.message) || `Claude API error ${res.status}`);
+    if (body.stop_reason === 'refusal') throw new Error('Claude declined to read these documents. Check the scans and try again.');
+    if (body.stop_reason === 'max_tokens') throw new Error('Claude\'s answer was cut off. Try again.');
+    text = (body.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  } catch (e) {
+    M.busy = ''; render();
+    return toast(e.message === 'Failed to fetch' ? 'No connection to Claude – check the internet.' : e.message, 7000);
+  }
+  M.busy = ''; showStatus();
+  const box = $('#reply'); if (box) box.value = text;   // on a bad answer it stays here to be fixed by hand
+  await useReply(text);
+}
+const currentPrompt = () => buildPrompt({ ...S.boards, nios: S.nios });
 // board names, subject maximum and passing marks follow the boards chosen in step 1
 function applyBoards() {
   const d = S.details; if (!d) return;
   d.board10 = S.boards.b10; d.board12 = S.boards.b12;
-  d.board10Name = BOARD_NAME[10][S.boards.b10]; d.board12Name = BOARD_NAME[12][S.boards.b12];
+  d.board10Name = BOARD_NAME[10][S.boards.b10]; d.board12Name = BOARD_NAME[12][S.boards.b12]; d.nios = { ...S.nios };
   if (!S.edited.pass) d.pass = S.boards.b12 === 'KERALA' ? 64 : 33;
 }
-async function removeClaudeDownload() {
-  if (S.claudeDl == null) return;
-  try { await chrome.downloads.removeFile(S.claudeDl); } catch (e) { /* already gone */ }
-  try { await chrome.downloads.erase({ id: S.claudeDl }); } catch (e) { /* ignore */ }
-  S.claudeDl = null;
-}
-async function useReply() {
-  const text = $('#reply').value;
+async function useReply(text = $('#reply').value) {
   try {
-    S.reply = parseClaudeReply(text);
-    S.details = buildDetails(S.reply, S.contact);
+    S.reply = parseClaudeReply(text, S.nios);
+    S.details = buildDetails(S.reply, S.contact, S.nios);
     S.edited = {}; S.dismissed = []; S.confirmed = false; applyBoards();
-    await removeClaudeDownload();
     S.step = 'review'; save(); render(); window.scrollTo(0, 0);
-  } catch (e) { $('#replyErr').textContent = e.message; }
+  } catch (e) { const err = $('#replyErr'); err ? (err.textContent = e.message) : toast(e.message, 7000); }
 }
 
 // ---------------------------------------------------------------- 5 labels + files
 
 async function labelImg(name) {
-  if (!M.labelImgs[name]) M.labelImgs[name] = await IMG.loadImageURL(`labels/${name}.png`);
+  if (!(name in M.labelImgs)) M.labelImgs[name] = await IMG.loadImageURL(`labels/${name}.png`).catch(() => null);
   return M.labelImgs[name];
 }
 async function drawAllLabelCanvases() {
   for (const cv of $$('canvas[data-labcanvas]')) {
     const d = byKey(cv.dataset.labcanvas), page = M.pages[d.key][0].cur, img = await labelImg(d.label), l = labelState(d);
+    if (!img) {   // no picture for this row set yet: the sheet is used without a label
+      cv.closest('.labelwrap').outerHTML = `<div class="warn">No label picture for this yet (labels/${d.label}.png) – write it on the sheet by hand:<br>${labelLines(d).map(esc).join('<br>')}</div>`;
+      continue;
+    }
     l.space = false;
     setupLabelCanvas(cv, d, page, img);
   }
 }
+const labelLines = d => slots().filter(s => s.file === d.key).map(s => `Sl. No ${s.row}, ${s.title}`);
 function setupLabelCanvas(cv, d, page, img) {
   const base = IMG.scaleTo(page, 800), l = labelState(d), W = base.width, H = base.height;
   let mode = null, start = null;
@@ -841,16 +898,17 @@ async function fillPage() {
 }
 async function attachFiles(onlyMissing = false) {
   if (!S.confirmed) return toast('Confirm the details in step 4 first.', 4000);
-  if (!onlyMissing && S.pariksha.documents && !confirm('Upload all 11 files again?')) return;
+  if (!onlyMissing && S.pariksha.documents && !confirm(`Upload all ${uploadSlots().length} files again?`)) return;
   await ensureBuilt();
   if (!allBuilt()) return toast('Some files are missing – check steps 1, 2 and 5.', 5000);
   busy('Uploading files one by one (each one waits for Pariksha to confirm)…');
-  const files = slots().map(s => {
+  const files = uploadSlots().map(s => {
     const f = S.files[s.file], ext = f.type === 'application/pdf' ? 'pdf' : 'jpg';
     const b64 = f.url.split(',')[1];
-    return { row: s.row, title: s.title, name: `${String(s.row).padStart(2, '0')}_${s.title.replace(/\W+/g, '_')}.${ext}`, type: f.type, b64, size: Math.round(b64.length * 3 / 4), docNumber: s.docNumber };
+    return { row: s.row, title: s.title, name: `${String(s.row).padStart(2, '0')}_${s.title.replace(/\W+/g, '_')}.${ext}`, type: f.type, b64, size: Math.round(b64.length * 3 / 4), docNumber: s.docNumber, re: s.re };
   });
-  const rep = await send({ cmd: 'attach', files, onlyMissing });
+  const rep = await send({ cmd: 'attach', files, onlyMissing, expectRows: slots().length });
+  for (const s of slots().filter(x => !x.file)) rep.notes && rep.notes.push(`Row ${s.row} ${s.title} is left for you to upload.`);
   M.busy = '';
   S.lastReport = { ...rep, kind: 'documents' };
   if (!rep.error && !rep.failed.length) S.pariksha.documents = true;
@@ -884,7 +942,6 @@ chrome.tabs.onUpdated.addListener((_id, info) => { if (info.status === 'complete
 
 $('#btnDone').addEventListener('click', async () => {
   if (!confirm('Finished with this student? Everything about them will be wiped from this PC.')) return;
-  await removeClaudeDownload();
   try { await navigator.clipboard.writeText(''); } catch (e) { /* ignore */ }
   S = fresh(); M.photo = null; M.pages = {}; M.busy = '';
   clearTimeout(imgT); clearTimeout(saveT);
