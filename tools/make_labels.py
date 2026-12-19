@@ -8,6 +8,7 @@ OUT = sys.argv[1]; PREVIEW = sys.argv[2] if len(sys.argv) > 2 else None
 FONT = 'C:/Windows/Fonts/Inkfree.ttf'
 INK = (22, 24, 38)
 W, SIZE, LINE_H = 1250, 58, 92
+PEN = 2          # extra stroke width in pixels: a thicker pen than the font's own line
 
 PASS12 = 'XIIth/Equivalent pass certificate'
 MARKS12 = 'XIIth/Equivalent Marksheet'
@@ -33,12 +34,12 @@ def write_line(img, text, y, rnd, size):
     for ch in text:
         f = ImageFont.truetype(FONT, round(size + rnd.uniform(-2.5, 2.5)))
         drift = max(-4, min(4, drift + rnd.uniform(-1.2, 1.2)))   # baseline wanders a little
-        d.text((x, y + drift + rnd.uniform(-1.5, 1.5)), ch, font=f, fill=INK + (255,))
-        x += f.getlength(ch) * rnd.uniform(0.97, 1.04) + (6 if ch == ' ' else 0.6)
+        d.text((x, y + drift + rnd.uniform(-1.5, 1.5)), ch, font=f, fill=INK + (255,), stroke_width=PEN, stroke_fill=INK + (255,))
+        x += f.getlength(ch) * rnd.uniform(0.97, 1.04) + (6 if ch == ' ' else 0.6 + PEN)
     return x
 
 def label(name, keys):
-    for size in range(SIZE, 40, -2):      # a very long line is written a little smaller to fit
+    for size in range(SIZE, 30, -2):      # a very long line is written a little smaller to fit
         rnd = random.Random(name)          # same picture every time it is built
         img = Image.new('RGBA', (W, LINE_H * len(keys) + 20), (0, 0, 0, 0))
         if all(write_line(img, L[k], 6 + i * LINE_H, rnd, size) < W - 10 for i, k in enumerate(keys)): return img
