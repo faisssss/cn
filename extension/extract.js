@@ -58,7 +58,6 @@ Notes:
 ${notes.map(n => `- ${n}`).join('\n')}
 - aadhaar_number: the 12 digits without spaces. care_of: the "S/O", "D/O", "C/O" or "W/O" line exactly as printed.`;
 }
-export const CLAUDE_PROMPT = buildPrompt();
 
 // ---------- parsing ----------
 
@@ -190,21 +189,27 @@ export function buildDetails(r, contact = {}, nios = {}) {
   if (nios.phy || nios.maths) {
     if (nios.phy) { d.phy = num(n.physics_obtained); d.phyMax = num(n.physics_maximum) || 100; }
     if (nios.maths) { d.maths = num(n.maths_obtained); d.mathsMax = num(n.maths_maximum) || 100; }
-    // NIOS education row = the NIOS subjects only (as done by hand: Maths alone → 33 / 100)
-    const subs = [nios.phy && [d.phy, d.phyMax], nios.maths && [d.maths, d.mathsMax]].filter(Boolean);
     d.yN = year(n.year_of_passing);
-    d.mNobt = subs.some(([o]) => o == null) ? null : subs.reduce((t, [o]) => t + o, 0);
-    d.mNmax = subs.reduce((t, [, m]) => t + m, 0);
   }
   return d;
 }
 
-export const derived = d => ({
-  p10: percent(d.m10obt, d.m10max),
-  p12: percent(d.m12obt, d.m12max),
-  pN: percent(d.mNobt, d.mNmax),
-  fullName: [d.firstName, d.middleName, d.lastName].filter(Boolean).join(' '),
-});
+// NIOS education row = the NIOS subjects only (as done by hand: Maths alone → 33 / 100).
+// Worked out from the subject marks every time, so a corrected mark also corrects this row.
+function niosTotal(d) {
+  const subs = [d.nios && d.nios.phy && [d.phy, d.phyMax], d.nios && d.nios.maths && [d.maths, d.mathsMax]].filter(Boolean);
+  if (!subs.length) return { mNobt: null, mNmax: null };
+  return { mNobt: subs.some(([o]) => o == null) ? null : subs.reduce((t, [o]) => t + o, 0), mNmax: subs.reduce((t, [, m]) => t + m, 0) };
+}
+export const derived = d => {
+  const n = niosTotal(d);
+  return {
+    p10: percent(d.m10obt, d.m10max),
+    p12: percent(d.m12obt, d.m12max),
+    ...n, pN: percent(n.mNobt, n.mNmax),
+    fullName: [d.firstName, d.middleName, d.lastName].filter(Boolean).join(' '),
+  };
+};
 
 // Warnings: level 'red' must be looked at, 'orange' worth a look.
 export function checkDetails(d, r) {
@@ -215,7 +220,7 @@ export function checkDetails(d, r) {
     y10: '10th year', m10obt: '10th marks', m10max: '10th maximum', y12: '12th year', m12obt: '12th marks',
     m12max: '12th maximum', phy: 'Physics marks', maths: 'Maths marks', eng: 'English marks' };
   const niosOn = !!(d.nios && (d.nios.phy || d.nios.maths));
-  if (niosOn) Object.assign(req, { yN: 'NIOS year', mNobt: 'NIOS marks', mNmax: 'NIOS maximum' });
+  if (niosOn) req.yN = 'NIOS year';
   for (const [k, label] of Object.entries(req)) if (d[k] == null || d[k] === '') add('red', k, `${label} is empty`);
 
   if (d.mobile && !/^\d{10}$/.test(d.mobile)) add('red', 'mobile', 'Mobile must be 10 digits');
@@ -232,7 +237,6 @@ export function checkDetails(d, r) {
   over(d.maths, d.mathsMax, 'Maths', 'maths');
   over(d.eng, d.engMax, 'English', 'eng');
   const kerala12 = !d.board12 || d.board12 === 'KERALA', subMax = kerala12 ? 200 : 100;
-  over(d.mNobt, d.mNmax, 'NIOS marks', 'mNobt');
   const atNios = { phyMax: niosOn && d.nios.phy, mathsMax: niosOn && d.nios.maths };
   for (const [k, n] of [['phyMax', 'Physics'], ['mathsMax', 'Maths'], ['engMax', 'English']]) {
     if (atNios[k]) { if (d[k] !== 100) add('orange', k, `${n} (NIOS) maximum is ${d[k]}, not the usual 100`); continue; }

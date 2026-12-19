@@ -14,16 +14,15 @@ PASS12 = 'XIIth/Equivalent pass certificate'
 MARKS12 = 'XIIth/Equivalent Marksheet'
 L = {
     'dob': 'Sl. No 3, Date of Birth proof', 'm10': 'Sl. No 4, Xth Marksheet', 'p10': 'Sl. No 5, Xth Pass certificate',
-    'bvc10': 'Sl. No 6, Board Verification for Xth Qualification',
-    'p12': f'Sl. No 7, {PASS12}', 'bvc12': 'Sl. No 8, Board Verification for XIIth/Equivalent Qualification',
+    'p12': f'Sl. No 7, {PASS12}',
     'm12': f'Sl. No 9, {MARKS12}', 'uid': 'Sl. No 10, UID Aadhar card', 'addr': 'Sl. No 11, Copy of proof of permanent address',
     # NIOS layout (16 rows)
     'n8': 'Sl. No 8, Physics pass certificate', 'n9': 'Sl. No 9, Maths pass certificate', 'n13': f'Sl. No 13, {MARKS12}',
     'n15': 'Sl. No 15, UID Aadhar card', 'n16': 'Sl. No 16, Copy of proof of permanent address',
 }
 LABELS = {
-    'sl3_5': ['dob', 'p10'], 'sl3_4_5': ['dob', 'm10', 'p10'], 'sl4': ['m10'], 'sl6': ['bvc10'],
-    'sl7': ['p12'], 'sl7_9': ['p12', 'm12'], 'sl8': ['bvc12'], 'sl9': ['m12'], 'sl10_11': ['uid', 'addr'],
+    'sl3_5': ['dob', 'p10'], 'sl3_4_5': ['dob', 'm10', 'p10'], 'sl4': ['m10'],
+    'sl7': ['p12'], 'sl7_9': ['p12', 'm12'], 'sl9': ['m12'], 'sl10_11': ['uid', 'addr'],
     'nsl7_8_13': ['p12', 'n8', 'n13'], 'nsl7_9_13': ['p12', 'n9', 'n13'], 'nsl7_13': ['p12', 'n13'],
     'nsl8': ['n8'], 'nsl9': ['n9'], 'nsl8_9': ['n8', 'n9'], 'nsl15_16': ['n15', 'n16'],
     'nsl7_8': ['p12', 'n8'], 'nsl7_9': ['p12', 'n9'], 'nsl13': ['n13'],

@@ -1,7 +1,7 @@
 // CN Desk side panel. One student at a time; nothing is written to disk.
 // Student data lives in memory and in chrome.storage.session (memory-only, cleared when Chrome closes).
 import * as IMG from './imaging.js';
-import { buildPrompt, parseClaudeReply, buildDetails, derived, checkDetails, DEFAULT_OPTIONS, lettersOnly } from './extract.js';
+import { buildPrompt, parseClaudeReply, buildDetails, derived, checkDetails, DEFAULT_OPTIONS } from './extract.js';
 
 // ---------------------------------------------------------------- constants
 
@@ -41,7 +41,7 @@ const LABEL_W = 0.67;
 const posKey = d => 'v2:' + d.label;
 const ALL_DOC_KEYS = ['sign', 'cert10', 'marks10', 'cert12', 'marks12', 'nios', 'aadhaar'];
 const HAS_PHOTO = ['cert10', 'cert12', 'nios', 'aadhaar']; // documents with the student's photo on them
-const KEEP_WHOLE_PAGE = ['aadhaar'];              // Aadhaar page: label space on top + blank below stay as they are
+const KEEP_WHOLE_PAGE = ['aadhaar'];              // Aadhaar page: blank space above and below stays as it is
 const procOpts = key => ({ hasPhoto: HAS_PHOTO.includes(key), cropToContent: !KEEP_WHOLE_PAGE.includes(key) });
 // Documents page rows in the site's order. `re` finds the row by its Document Type text (rows shift when NIOS rows appear).
 const SLOT_LIST = [
@@ -295,9 +295,9 @@ const fieldsFor = d => [
   ['Address (from Aadhaar)', [['addr1', 'Address line 1'], ['addr2', 'Address line 2'], ['addr3', 'Address line 3'], ['city', 'Village / Town / City'], ['state', 'State'], ['pin', 'PIN']]],
   ['10th', [['y10', 'Year of passing'], ['m10obt', 'Marks obtained', 'num'], ['m10max', 'Maximum marks', 'num']]],
   ['12th', [['y12', 'Year of passing'], ['m12obt', 'Total obtained', 'num'], ['m12max', 'Total maximum', 'num'],
-    ['maths', `Maths (/${d.mathsMax ?? 200})`, 'num'], ['phy', `Physics (/${d.phyMax ?? 200})`, 'num'], ['eng', `English (/${d.engMax ?? 200})`, 'num'],
+    ['maths', `Maths (/${d.mathsMax ?? 200})${S.nios.maths ? ' – NIOS' : ''}`, 'num'], ['phy', `Physics (/${d.phyMax ?? 200})${S.nios.phy ? ' – NIOS' : ''}`, 'num'], ['eng', `English (/${d.engMax ?? 200})`, 'num'],
     ['pass', `Passing marks (each ${niosOn() ? 'school ' : ''}subject)`, 'num']]],
-  ...(d.nios && (d.nios.phy || d.nios.maths) ? [['NIOS', [['yN', 'Year of passing'], ['mNobt', 'Marks obtained', 'num'], ['mNmax', 'Maximum marks', 'num']]]] : []),
+  ...(d.nios && (d.nios.phy || d.nios.maths) ? [['NIOS', [['yN', 'Year of passing']]]] : []),
 ];
 const OPTION_ROWS = [
   ['category', 'Registration category', ['CPL', 'PPL', 'ATPL', 'FDEG', 'FATA', 'SFE', 'FN']],
@@ -333,7 +333,7 @@ function vReview() {
     ${title === '10th' ? `<div class="small">Percentage: <b>${dv.p10 || '–'}</b> <span class="muted">(cut off after 2 decimals)</span></div>` : ''}
     ${title === '10th' ? `<div class="small">Board: ${esc(d.board10Name)}</div>` : ''}
     ${title === '12th' ? `<div class="small">Percentage: <b>${dv.p12 || '–'}</b> · Board: ${esc(d.board12Name)} · pass ${esc(d.pass)}</div>` : ''}
-    ${title === 'NIOS' ? `<div class="small">Percentage: <b>${dv.pN || '–'}</b> · Board: ${NIOS_NAME} · NIOS subjects only · pass 33</div>` : ''}
+    ${title === 'NIOS' ? `<div class="small">Marks: <b>${dv.mNobt ?? '–'} / ${dv.mNmax ?? '–'}</b> · Percentage: <b>${dv.pN || '–'}</b> <span class="muted">(the NIOS subjects above, added up)</span> · Board: ${NIOS_NAME} · pass 33</div>` : ''}
   </div>`).join('')}
   <div class="card opts"><h3>Student options <span class="muted small">(this student only)</span></h3>
     ${OPTION_ROWS.map(([k, label, vals]) => `<div class="row"><span>${label}</span><select data-o="${k}">${vals.map(v => `<option ${S.options[k] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`).join('')}
@@ -346,7 +346,7 @@ function vReview() {
 function labelState(d) {
   if (!S.labels[d.label]) {
     const pos = settings.labelPos[posKey(d)] || { x: 0.05, y: 0.015, w: LABEL_W, rot: 0 };
-    S.labels[d.label] = { rot: 0, ...pos, on: true, space: false };
+    S.labels[d.label] = { rot: 0, ...pos, on: true };
   }
   return S.labels[d.label];
 }
@@ -385,7 +385,8 @@ function refreshFilesCard() { const el = $('#filesCard'); if (el) el.outerHTML =
 function canBuildFiles() { return docs().every(d => M.pages[d.key] && M.pages[d.key].length) && !!S.photo && bvcKeys().every(k => S.bvc[k]); }
 const allBuilt = () => ['photo', ...bvcKeys(), ...docs().map(d => d.key)].every(k => S.files[k]);
 // open step 5 or attach → build whatever is missing, without asking
-async function ensureBuilt() { if (!allBuilt() && canBuildFiles() && !M.busy) await buildFiles({ quiet: true }); }
+async function ensureBuilt() { if (!allBuilt() && canBuildFiles() && !M.busy) await buildFiles({ quiet: true }).catch(buildFailed); }
+function buildFailed(err) { console.error(err); M.busy = ''; render(); toast('Could not build the files: ' + err.message, 6000); }
 const limitFor = k => (k === 'photo' ? IMG.LIMITS.photo : k === 'sign' ? IMG.LIMITS.sign : IMG.LIMITS.pdf);
 
 // ---- 6 Pariksha
@@ -443,7 +444,7 @@ function vFinal(k) {
   if (k === 'register') rows = [['Name', `${d.title} / ${d.firstName} / ${d.middleName || '–'} / ${d.lastName || '–'}`], ['Mother', d.mother], ['Father', d.father],
     ['DOB', d.dob], ['Gender', d.gender], ['Aadhaar', d.aadhaar], ['Mobile', d.mobile], ['Email', d.email], ['1.15', 'Never registered with DGCA – ticked']];
   if (k === 'flight') rows = [['Category', S.options.category], ['10th', `${d.board10Name} · ${d.y10} · ${d.m10obt}/${d.m10max} · ${dv.p10}%`],
-    ...(niosOn() ? [['NIOS', `10+2 Equivalent · ${NIOS_NAME} · ${d.yN} · ${d.mNobt}/${d.mNmax} · ${dv.pN}%`]] : []),
+    ...(niosOn() ? [['NIOS', `10+2 Equivalent · ${NIOS_NAME} · ${d.yN} · ${dv.mNobt}/${dv.mNmax} · ${dv.pN}%`]] : []),
     ['12th', `10+2 ${niosOn() ? 'without' : 'with'} PM · ${d.board12Name} · ${d.y12} · ${d.m12obt}/${d.m12max} · ${dv.p12}%`],
     ['Subjects', `Maths ${d.maths}/${d.mathsMax}${S.nios.maths ? ' (NIOS, pass 33)' : ''} · Physics ${d.phy}/${d.phyMax}${S.nios.phy ? ' (NIOS, pass 33)' : ''} · English ${d.eng}/${d.engMax} · pass ${d.pass}`],
     ['Answers', OPTION_ROWS.slice(2).filter(o => o[0] !== 'sameAddress').map(o => `${o[1].split(' (')[0]}: ${S.options[o[0]]}`).join(' · ')]];
@@ -484,17 +485,20 @@ document.addEventListener('click', async e => {
     labelsChanged(d.key); return render();
   }
   const act = t.dataset.act;
+  // a second click while reading, building, filling or uploading would run the same job twice
+  if (M.busy && act && act !== 'routineToggle') return toast('Still working – wait for it to finish.');
+  // every job is awaited so its errors land in the catch below (and the spinner is cleared)
   try {
     if (act === 'photoEdit') return openPhotoEditor();
-    if (act === 'readClaude') return readClaude();
-    if (act === 'useReply') return useReply();
-    if (act === 'confirm') { S.confirmed = true; S.step = 'labels'; save(); render(); window.scrollTo(0, 0); return ensureBuilt(); }
-    if (act === 'build') return buildFiles();
-    if (act === 'openPariksha') return chrome.tabs.create({ url: PARIKSHA });
-    if (act === 'fill') return fillPage();
-    if (act === 'attach') return attachFiles();
-    if (act === 'attachMissing') return attachFiles(true);
-    if (act === 'routine') return routine(true);
+    if (act === 'readClaude') return await readClaude();
+    if (act === 'useReply') return await useReply();
+    if (act === 'confirm') { S.confirmed = true; S.step = 'labels'; save(); render(); window.scrollTo(0, 0); return await ensureBuilt(); }
+    if (act === 'build') return await buildFiles();
+    if (act === 'openPariksha') return await chrome.tabs.create({ url: PARIKSHA });
+    if (act === 'fill') return await fillPage();
+    if (act === 'attach') return await attachFiles();
+    if (act === 'attachMissing') return await attachFiles(true);
+    if (act === 'routine') return await routine(true);
     if (act === 'routineToggle') { settings.routineAuto = t.checked; return saveSettings(); }
   } catch (err) { console.error(err); M.busy = ''; render(); toast('Error: ' + err.message, 6000); }
 });
@@ -779,7 +783,6 @@ async function drawAllLabelCanvases() {
       cv.closest('.labelwrap').outerHTML = `<div class="warn">No label picture for this yet (labels/${d.label}.png) – write it on the sheet by hand:<br>${labelLines(d).map(esc).join('<br>')}</div>`;
       continue;
     }
-    l.space = false;
     setupLabelCanvas(cv, d, page, img);
   }
 }
@@ -788,15 +791,13 @@ function setupLabelCanvas(cv, d, page, img) {
   const base = IMG.scaleTo(page, 800), l = labelState(d), W = base.width, H = base.height;
   let mode = null, start = null;
   const geom = () => {
-    const dm = IMG.labelDims(W, img, l);
-    const strip = l.space ? Math.round(dm.bh + W * 0.03) : 0;
-    return { ...dm, strip, x: l.x * W, y: l.space ? W * 0.015 : l.y * H + strip };
+    return { ...IMG.labelDims(W, img, l), x: l.x * W, y: l.y * H };
   };
   const hs = Math.max(14, W * 0.03);
   const draw = () => {
     const g = geom();
-    cv.width = W; cv.height = H + g.strip;
-    const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(base, 0, g.strip);
+    cv.width = W; cv.height = H;
+    const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(base, 0, 0);
     if (!l.on) return;
     IMG.drawLabel(x, img, g.x, g.y, g, l.rot);
     x.strokeStyle = 'rgba(31,79,209,.8)'; x.setLineDash([5, 4]); x.lineWidth = 2; x.strokeRect(g.x, g.y, g.bw, g.bh); x.setLineDash([]);
@@ -816,7 +817,7 @@ function setupLabelCanvas(cv, d, page, img) {
   cv.onpointermove = ev => {
     if (!mode) return;
     const p = pt(ev), dx = (p.x - start.p.x) / W, dy = (p.y - start.p.y) / H, g = geom();
-    if (mode === 'move') { l.x = clamp(start.l.x + dx, 0, Math.max(0, 1 - g.bw / W)); if (!l.space) l.y = clamp(start.l.y + dy, 0, Math.max(0, 1 - g.bh / H)); }
+    if (mode === 'move') { l.x = clamp(start.l.x + dx, 0, Math.max(0, 1 - g.bw / W)); l.y = clamp(start.l.y + dy, 0, Math.max(0, 1 - g.bh / H)); }
     else {
       const side = ((l.rot || 0) % 180) !== 0;
       l.w = clamp(start.l.w + (side ? (p.y - start.p.y) / W : dx), 0.08, 1.2);
@@ -835,7 +836,7 @@ let rebuildT = 0;
 function labelsChanged(key) {
   invalidateFiles([key]); save();
   clearTimeout(rebuildT);
-  rebuildT = setTimeout(() => { if (S.step === 'labels') buildFiles({ quiet: true }); }, 1200);
+  rebuildT = setTimeout(() => { if (S.step === 'labels' && !M.busy) buildFiles({ quiet: true }).catch(buildFailed); }, 1200);
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -848,7 +849,7 @@ async function buildFiles({ quiet = false } = {}) {
   for (const d of labelled()) {
     busy(`Building ${d.name}…`);
     const pages = M.pages[d.key].map(p => p.cur), l = labelState(d), img = await labelImg(d.label);
-    pages[0] = IMG.composeLabel(pages[0], img, l, l.on, l.space);
+    pages[0] = IMG.composeLabel(pages[0], img, l, l.on);
     const blob = await IMG.pdfUnder(pages);
     S.files[d.key] = { url: await IMG.blobToDataURL(blob), kb: IMG.kb(blob.size), type: 'application/pdf' };
   }
@@ -936,8 +937,8 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
       const active = S.confirmed && !!S.details;
       if (!active || !settings.routineAuto) return;
       if (ROUTINE.includes(msg.kind)) { await sleep(700); chrome.tabs.sendMessage(tab.id, { cmd: 'routine', stage: S.stage }).catch(() => {}); }
-      if (msg.kind === 'login' && !S.pariksha.login) { await sleep(500); S.step = 'pariksha'; await fillPage(); }
-    });
+      if (msg.kind === 'login' && !S.pariksha.login && !M.busy) { await sleep(500); S.step = 'pariksha'; await fillPage(); }
+    }).catch(err => { console.error(err); M.busy = ''; render(); toast('Error: ' + err.message, 6000); });
   }
 });
 chrome.tabs.onActivated.addListener(() => refreshTab());

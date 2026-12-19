@@ -30,5 +30,7 @@ HP app → Scan → load the stack in the **document feeder** (printed side up, 
 
 - `extension/` – the extension (Manifest V3). `extract.js` (name/address/percent/checks), `imaging.js` (scan clean-up, photo crop, PDFs), `content.js` (runs on Pariksha pages), `panel.*` (side panel).
 - `test/make_fixtures.py` – turns pages saved from Pariksha into test copies with the personal details replaced.
-- `test/make_testdocs.py` – makes fake scans/BVCs; `test/e2e.mjs` – runs a fake student through every step in Chromium (needs Playwright):
-  `python3 test/make_testdocs.py /tmp/td && cp some-face.png /tmp/td/photo.png && node test/e2e.mjs /tmp/td /tmp/shots`
+- `test/make_testdocs.py` – makes fake scans/BVCs (and a plain stand-in photo; copy a real face over `photo.png` to test face cropping); `test/e2e.mjs` – runs a normal student and a NIOS student through every step in Chromium (needs Playwright, `npm i playwright`):
+  `py -3 test/make_testdocs.py td` then `node test/e2e.mjs td shots`. Set `PW_CHROME` to a Chrome/Chromium path to use your own browser, and `CN_REAL_CLAUDE=1` to send the fake scans to the real Claude API (one call) instead of a typed answer.
+- `test/nios.check.mjs` – quick NIOS checks without a browser: `node test/nios.check.mjs`.
+- `tools/make_labels.py` – draws the "Sl. No" label pictures.
