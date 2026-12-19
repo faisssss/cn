@@ -19,21 +19,26 @@ const NIOS_CHOICES = [['', 'No'], ['maths', 'Maths'], ['phy', 'Physics'], ['both
 const niosChoice = () => (S.nios.phy && S.nios.maths ? 'both' : S.nios.phy ? 'phy' : S.nios.maths ? 'maths' : '');
 function docs() {
   const b = S.boards || {}, out = [{ key: 'sign', name: 'Signature sheet' }];
-  if (b.b10 === 'CBSE') out.push({ key: 'cert10', name: '10th marksheet + pass certificate (one sheet)', w: 0.5 });
-  else out.push({ key: 'cert10', name: '10th pass certificate', w: 0.55 }, { key: 'marks10', name: '10th marksheet', w: 0.42 });
-  if (b.b12 === 'ICSE') out.push({ key: 'cert12', name: '12th pass certificate', w: 0.6 }, { key: 'marks12', name: '12th marksheet', w: 0.55 });
-  else out.push({ key: 'cert12', name: '12th marksheet + pass certificate (one sheet)', w: 0.6 });
-  if (niosOn()) out.push({ key: 'nios', name: 'NIOS certificate', w: 0.6 });
-  out.push({ key: 'aadhaar', name: 'Aadhaar (card form)', w: 0.68 });
-  // the label and "Sl. No" follow the Documents rows the sheet goes into (NIOS rows are numbered differently: "nsl…")
+  if (b.b10 === 'CBSE') out.push({ key: 'cert10', name: '10th marksheet + pass certificate (one sheet)' });
+  else out.push({ key: 'cert10', name: '10th pass certificate' }, { key: 'marks10', name: '10th marksheet' });
+  if (b.b12 === 'ICSE') out.push({ key: 'cert12', name: '12th pass certificate' }, { key: 'marks12', name: '12th marksheet' });
+  else out.push({ key: 'cert12', name: '12th marksheet + pass certificate (one sheet)' });
+  if (niosOn()) out.push({ key: 'nios', name: 'NIOS certificate' });
+  out.push({ key: 'aadhaar', name: 'Aadhaar (card form)' });
+  // the label and "Sl. No" follow the Documents rows the sheet goes into. Rows 1–7 are the same with or without NIOS;
+  // a label using a later row is a NIOS-only picture ("nsl…").
   const sl = slots();
   for (const d of out.slice(1)) {
     const rows = sl.filter(s => s.file === d.key).map(s => s.row);
-    d.label = (niosOn() ? 'nsl' : 'sl') + rows.join('_'); d.slots = rows.join(', ');
+    d.label = (niosOn() && rows.some(r => r > 7) ? 'nsl' : 'sl') + rows.join('_'); d.slots = rows.join(', ');
   }
   return out;
 }
 const labelled = () => docs().filter(d => d.label);
+// all label pictures are drawn the same width (tools/make_labels.py), so one width gives the same text size everywhere.
+// Positions are saved under "v2:" since the pictures were redrawn: older saved sizes were for the old pictures.
+const LABEL_W = 0.67;
+const posKey = d => 'v2:' + d.label;
 const ALL_DOC_KEYS = ['sign', 'cert10', 'marks10', 'cert12', 'marks12', 'nios', 'aadhaar'];
 const HAS_PHOTO = ['cert10', 'cert12', 'nios', 'aadhaar']; // documents with the student's photo on them
 const KEEP_WHOLE_PAGE = ['aadhaar'];              // Aadhaar page: label space on top + blank below stay as they are
@@ -340,7 +345,7 @@ function vReview() {
 // ---- 5 Labels & files
 function labelState(d) {
   if (!S.labels[d.label]) {
-    const pos = settings.labelPos[d.label] || { x: 0.05, y: 0.015, w: d.w, rot: 0 };
+    const pos = settings.labelPos[posKey(d)] || { x: 0.05, y: 0.015, w: LABEL_W, rot: 0 };
     S.labels[d.label] = { rot: 0, ...pos, on: true, space: false };
   }
   return S.labels[d.label];
@@ -475,7 +480,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.labRot) {
     const d = byKey(t.dataset.labRot), l = labelState(d);
     l.rot = ((l.rot || 0) + 90) % 360; l.x = Math.min(l.x, 0.9); l.y = Math.min(l.y, 0.9);
-    settings.labelPos[d.label] = { x: l.x, y: l.y, w: l.w, rot: l.rot }; saveSettings();
+    settings.labelPos[posKey(d)] = { x: l.x, y: l.y, w: l.w, rot: l.rot }; saveSettings();
     labelsChanged(d.key); return render();
   }
   const act = t.dataset.act;
@@ -820,7 +825,7 @@ function setupLabelCanvas(cv, d, page, img) {
   };
   cv.onpointerup = () => {
     if (!mode) return; mode = null;
-    settings.labelPos[d.label] = { x: l.x, y: l.y, w: l.w, rot: l.rot || 0 }; saveSettings();
+    settings.labelPos[posKey(d)] = { x: l.x, y: l.y, w: l.w, rot: l.rot || 0 }; saveSettings();
     labelsChanged(d.key); refreshStepsOnly();
   };
   draw();
