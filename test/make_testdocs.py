@@ -1,8 +1,9 @@
-"""Fake scanned stack + BVC PDFs for test/e2e.mjs (no real data). Usage: python3 test/make_testdocs.py <outdir>"""
+"""Fake scanned stack + BVC PDFs for test/e2e.mjs (no real data). Usage: python3 test/make_testdocs.py <outdir>
+Also writes a plain stand-in photo.png if there is none: copy a real face photo over it to test face cropping."""
 import sys, os, math
 from PIL import Image, ImageDraw, ImageFont
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
-F = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+F = next((f for f in ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 'C:/Windows/Fonts/arial.ttf'] if os.path.exists(f)), None)
 font = lambda s: ImageFont.truetype(F, s)
 W, H = 2480, 3508
 def page(title, lines, rot=0, border=True, sign=False, card=False):
@@ -25,10 +26,17 @@ def page(title, lines, rot=0, border=True, sign=False, card=False):
 pages = [page('', [], sign=True),
          page('SSLC CERTIFICATE (TEST)', ['Name: ANITA ROSE K', 'Father: THOMAS K J', 'Mother: MARY T K', 'Date of birth: 01/01/2007', 'Year: March 2023'], rot=1.5),
          page('SSLC MARKSHEET (TEST)', ['Name: ANITA ROSE K', 'Total: 395 / 650']),
-         page('HIGHER SECONDARY (TEST)', ['Name: ANITA ROSE K', 'Physics 120/200  Maths 108/200', 'English 141/200   Total 792/1200'], rot=-1),
+         page('HIGHER SECONDARY (TEST)', ['Name: ANITA ROSE K', 'Physics 120/200  Maths 108/200', 'English 141/200   Total 792/1200', 'Year: March 2026'], rot=-1),
          page('', ['ANITA ROSE K', 'DOB: 01/01/2007  FEMALE', 'TEST HOUSE, TEST ROAD, ERNAKULAM 682001'], card=True, border=False)]
 pages[0].save(os.path.join(OUT, 'stack.pdf'), save_all=True, append_images=pages[1:], resolution=150)
-for k in ('bvc10', 'bvc12'):
+# NIOS student: the same stack with the NIOS certificate between the 12th sheet and Aadhaar
+nios = page('NIOS MARKSHEET CUM CERTIFICATE (TEST)', ['Name: ANITA ROSE K', 'Mathematics  Theory 30  Practical 8  Total 38/100', 'Year: 2026'])
+pages[0].save(os.path.join(OUT, 'stack_nios.pdf'), save_all=True, append_images=pages[1:4] + [nios, pages[4]], resolution=150)
+if not os.path.exists(os.path.join(OUT, 'photo.png')):
+    im = Image.new('RGB', (900, 1100), (205, 215, 230)); d = ImageDraw.Draw(im)
+    d.ellipse([300, 220, 600, 600], fill=(222, 184, 150)); d.rectangle([220, 640, 680, 1100], fill=(60, 70, 110))
+    im.save(os.path.join(OUT, 'photo.png'))
+for k in ('bvc10', 'bvc12', 'bvcnios'):
     page('BVC (TEST) ' + k, ['Verified'], border=False).save(os.path.join(OUT, k + '.pdf'), save_all=True,
         append_images=[page('Board verified copy (TEST)', ['seal'], border=False)], resolution=150)
 print('written to', OUT)
